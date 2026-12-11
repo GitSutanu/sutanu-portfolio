@@ -245,7 +245,7 @@
   function startTyped() {
     if (typedStarted) return; typedStarted = true;
     var el = $("#typed"); if (!el || reduced) return;
-    var words = ["Pixel-perfect UI", "Responsive layouts", "Figma and PSD to HTML", "Cross-browser builds", "Clean, semantic code"], w = 0, c = words[0].length, del = true;
+    var words = ["Pixel-perfect UI", "Responsive layouts", "Figma and PSD to HTML", "Cross-browser builds", "AI-assisted workflow", "Clean, semantic code"], w = 0, c = words[0].length, del = true;
     (function tick() {
       var word = words[w]; c += del ? -1 : 1; el.textContent = word.slice(0, c);
       var wait = del ? 35 : 70;
