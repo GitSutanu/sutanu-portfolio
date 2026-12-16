@@ -7,6 +7,9 @@
   "use strict";
 
   /* ---------- Settings ---------- */
+  var MUSIC = true;                             /* <<< background music: true = yes, false = no */
+  var MUSIC_VOLUME = 0.10;                      /* 0 to 1. Keep it low (0.05 very soft, 0.2 clearly audible) */
+  var MUSIC_FILE = "";                          /* optional: path to your own instrumental mp3, e.g. "./assets/xmas.mp3". Empty = built-in music-box tune */
   var SEASON = { from: [12, 1], to: [1, 7] };   /* shown from 1 Dec to 7 Jan ([month, day]) */
   var SANTA_FIRST_MS = 2600;                    /* first flight after the page has loaded */
   var SANTA_GAP_MS = [16000, 26000];            /* pause between flights (min, max) */
@@ -65,7 +68,7 @@
 
   /* ---------- Canvas: snow + Santa ---------- */
   var cv = el("canvas", "xmas-sky"); cv.setAttribute("aria-hidden", "true"); document.body.appendChild(cv);
-  var ctx = cv.getContext("2d"), W = 0, H = 0, DPR = 1, flakes = [], sparks = [], santa = null, nextSanta = Infinity, dir = 1, raf = 0, last = 0, ready = false;
+  var ctx = cv.getContext("2d"), W = 0, H = 0, DPR = 1, flakes = [], sparks = [], gifts = [], rockets = [], santa = null, nextSanta = Infinity, dir = 1, raf = 0, last = 0, ready = false;
 
   function makeFlake(top) {
     var z = Math.random();                                   /* depth: 0 far, 1 near */
@@ -165,7 +168,7 @@
   }
   function launchSanta() {
     var k = Math.max(0.5, Math.min(1, W / 1250)), span = 330 * k;
-    santa = { dir: dir, scale: k, t0: performance.now(), baseY: H * rand(0.2, 0.42), amp: rand(18, 42), span: span, x: 0, y: 0, tilt: 0, emit: 0 };
+    santa = { dir: dir, scale: k, t0: performance.now(), baseY: H * rand(0.2, 0.42), amp: rand(18, 42), span: span, drops: [rand(0.3, 0.4), rand(0.52, 0.62), rand(0.72, 0.82)], x: 0, y: 0, tilt: 0, emit: 0 };
     dir = -dir;
   }
   function stepSanta(dt, t) {
@@ -179,13 +182,61 @@
     s.emit += dt;                                                              /* golden sparkle trail behind the runner */
     while (s.emit > 0.028) { s.emit -= 0.028; sparks.push({ x: s.x - s.dir * 58 * s.scale + rand(-6, 6), y: s.y + rand(4, 26) * s.scale, vx: -s.dir * rand(8, 40), vy: rand(-10, 26), life: 0, max: rand(0.7, 1.5), r: rand(1, 2.6) * s.scale, gold: Math.random() < 0.72 }); }
     drawSanta(s, t);
+    if (s.drops.length && p >= s.drops[0]) {                                   /* Santa drops a present now and then */
+      s.drops.shift();
+      gifts.push({ x: s.x - s.dir * 36 * s.scale, y: s.y - 10 * s.scale, vx: s.dir * rand(30, 70), vy: -30, rot: rand(-0.5, 0.5), vr: rand(-1.6, 1.6), size: rand(13, 18) * (0.7 + s.scale * 0.3), c: GIFT_COLORS[Math.floor(Math.random() * GIFT_COLORS.length)], ph: Math.random() * 6.28 });
+    }
+    var ha = p < 0.22 ? 0 : p < 0.3 ? (p - 0.22) / 0.08 : p < 0.5 ? 1 : p < 0.58 ? (0.58 - p) / 0.08 : 0;   /* "Ho Ho Ho!" */
+    if (ha > 0) {
+      ctx.save(); ctx.globalAlpha = ha; ctx.font = "800 " + Math.round(20 * s.scale + 4) + 'px "Bricolage Grotesque", "Segoe UI", sans-serif'; ctx.textAlign = "center";
+      ctx.lineWidth = 4; ctx.lineJoin = "round"; ctx.strokeStyle = "rgba(11,21,18,.85)"; ctx.fillStyle = "#FFC93C";
+      var hx = s.x + s.dir * 6 * s.scale, hy = s.y - 92 * s.scale - (1 - ha) * 6;
+      ctx.strokeText("Ho Ho Ho!", hx, hy); ctx.fillText("Ho Ho Ho!", hx, hy); ctx.restore();
+    }
+  }
+  var GIFT_COLORS = [["#2FA35B", "#FFC93C"], ["#D62839", "#FFFFFF"], ["#4DA8FF", "#FFFFFF"], ["#C77DFF", "#FFC93C"]];
+  function drawGifts(dt) {
+    for (var i = gifts.length - 1; i >= 0; i--) {
+      var g = gifts[i]; g.ph += dt * 2.2; g.vy = Math.min(g.vy + 190 * dt, 150); g.vx *= 1 - 0.9 * dt;
+      g.x += (g.vx + Math.sin(g.ph) * 22) * dt; g.y += g.vy * dt; g.rot += g.vr * dt;
+      if (g.y > H + 30) { gifts.splice(i, 1); continue; }
+      var z = g.size;
+      ctx.save(); ctx.translate(g.x, g.y); ctx.rotate(g.rot); ctx.globalAlpha = Math.min(1, (H + 20 - g.y) / 120);
+      ctx.fillStyle = g.c[0]; ctx.fillRect(-z / 2, -z / 2, z, z);
+      ctx.fillStyle = g.c[1]; ctx.fillRect(-z * 0.11, -z / 2, z * 0.22, z); ctx.fillRect(-z / 2, -z * 0.11, z, z * 0.22);
+      ctx.beginPath(); ctx.ellipse(-z * 0.2, -z * 0.62, z * 0.2, z * 0.13, -0.5, 0, 6.2832); ctx.ellipse(z * 0.2, -z * 0.62, z * 0.2, z * 0.13, 0.5, 0, 6.2832); ctx.fill();
+      ctx.restore();
+    }
+  }
+  /* --- sparkle bursts (click) and fireworks (end of page) --- */
+  function burst(x, y, n, speed, colors, big) {
+    for (var i = 0; i < n; i++) {
+      var a = (i / n) * 6.2832 + rand(-0.15, 0.15), v = speed * rand(0.45, 1);
+      sparks.push({ x: x, y: y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0, max: rand(big ? 1 : 0.6, big ? 2.1 : 1), r: big ? rand(2, 4.2) : rand(1, 2.2), col: colors[i % colors.length], drag: big ? 1.6 : 2.4 });
+    }
+  }
+  var FIRE = [["#FFC93C", "#FFF3C9"], ["#FF4D5E", "#FFD0D5"], ["#2FCB78", "#D5FFE7"], ["#4DA8FF", "#DCEEFF"], ["#C77DFF", "#F1DDFF"]];
+  function drawRockets(dt) {
+    for (var i = rockets.length - 1; i >= 0; i--) {
+      var r = rockets[i]; if (r.wait > 0) { r.wait -= dt; continue; }
+      r.y -= r.v * dt; r.v -= 240 * dt;
+      ctx.globalAlpha = 0.9; ctx.fillStyle = "#FFE39A"; ctx.beginPath(); ctx.arc(r.x, r.y, 2, 0, 6.2832); ctx.fill();
+      ctx.globalAlpha = 0.35; ctx.fillRect(r.x - 0.8, r.y, 1.6, 16);
+      if (r.y <= r.ty || r.v <= 40) { burst(r.x, r.y, 70, rand(210, 300), FIRE[r.c], true); rockets.splice(i, 1); }
+    }
+    ctx.globalAlpha = 1;
+  }
+  function fireworks() {
+    if (!raf) return;
+    for (var i = 0; i < 7; i++) rockets.push({ x: W * rand(0.12, 0.88), y: H + 10, ty: H * rand(0.16, 0.5), v: rand(560, 700), wait: i * 0.38 + rand(0, 0.2), c: i % FIRE.length });
   }
   function drawSparks(dt) {
     for (var i = sparks.length - 1; i >= 0; i--) {
       var p = sparks[i]; p.life += dt; if (p.life >= p.max) { sparks.splice(i, 1); continue; }
-      p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 16 * dt;
+      if (p.drag) { p.vx *= 1 - p.drag * dt; p.vy *= 1 - p.drag * dt; p.vy += 60 * dt; } else p.vy += 16 * dt;
+      p.x += p.vx * dt; p.y += p.vy * dt;
       var a = 1 - p.life / p.max, r = p.r * (0.6 + a);
-      ctx.globalAlpha = a; ctx.fillStyle = p.gold ? "#FFC93C" : "#FFF3C9";
+      ctx.globalAlpha = a; ctx.fillStyle = p.col || (p.gold ? "#FFC93C" : "#FFF3C9");
       ctx.beginPath(); ctx.moveTo(p.x, p.y - r * 1.9); ctx.quadraticCurveTo(p.x, p.y, p.x + r * 1.9, p.y); ctx.quadraticCurveTo(p.x, p.y, p.x, p.y + r * 1.9); ctx.quadraticCurveTo(p.x, p.y, p.x - r * 1.9, p.y); ctx.quadraticCurveTo(p.x, p.y, p.x, p.y - r * 1.9); ctx.fill();
     }
     ctx.globalAlpha = 1;
@@ -194,21 +245,71 @@
     raf = requestAnimationFrame(frame);
     var dt = Math.min(0.05, (t - last) / 1000 || 0); last = t;
     ctx.clearRect(0, 0, W, H);
-    drawSnow(dt, t); drawSparks(dt); stepSanta(dt, t);
+    drawSnow(dt, t); drawRockets(dt); drawSparks(dt); drawGifts(dt); stepSanta(dt, t);
   }
   function start() { if (raf || reduced || !effectsOn || !ready) return; last = performance.now(); if (nextSanta === Infinity) nextSanta = last + SANTA_FIRST_MS; raf = requestAnimationFrame(frame); }
-  function stop() { cancelAnimationFrame(raf); raf = 0; santa = null; sparks.length = 0; ctx.clearRect(0, 0, W, H); }
+  function stop() { cancelAnimationFrame(raf); raf = 0; santa = null; sparks.length = 0; gifts.length = 0; rockets.length = 0; ctx.clearRect(0, 0, W, H); }
 
   resize();
   var rz = 0; window.addEventListener("resize", function () { clearTimeout(rz); rz = setTimeout(function () { resize(); buildLights(); }, 150); });
+
+  /* ---------- Extras: snow caps, click sparkles, footer scene + fireworks ---------- */
+  var CAP = '<svg viewBox="0 0 200 20" preserveAspectRatio="none" aria-hidden="true"><path d="M4 12C4 4 20 2 34 5 50 0 70 1 84 4c16-4 38-3 52 0 16-3 40-4 54 2 8 2 8 7 4 7s-4 4-8 4-3-5-8-5h-58c-4 0-3 6-8 6s-4-6-8-6H40c-4 0-3 4-8 4s-4-4-8-4z" fill="#fff" stroke="#CFDCEA" stroke-width=".8" vector-effect="non-scaling-stroke"/></svg>';
+  Array.prototype.forEach.call(document.querySelectorAll(".nav__bar, .hero__visual .stat-card"), function (host) { var c = el("span", "xmas-cap", CAP); c.setAttribute("aria-hidden", "true"); host.appendChild(c); });
+
+  window.addEventListener("pointerdown", function (e) {                       /* a little puff of sparkles wherever you click */
+    if (!raf || e.target.closest(".xmas-card, .xmas-fab")) return;
+    burst(e.clientX, e.clientY, 12, 120, ["#FFC93C", "#FFFFFF", "#9FD8BF"], false);
+  }, { passive: true });
+
+  function countdown() {
+    var d0 = new Date(now.getFullYear(), now.getMonth(), now.getDate()), xmasDay = new Date(now.getFullYear(), 11, 25), m = now.getMonth(), txt;
+    var toX = Math.round((xmasDay - d0) / 864e5), toNY = Math.round((new Date(newYear, 0, 1) - d0) / 864e5);
+    if (m === 11 && toX > 0) txt = "<b>" + toX + "</b> " + (toX === 1 ? "day" : "days") + " to Christmas";
+    else if (m === 11 && toX === 0) txt = "It&rsquo;s Christmas Day!";
+    else if (m === 11) txt = "<b>" + toNY + "</b> " + (toNY === 1 ? "day" : "days") + " to " + newYear;
+    else if (m === 0 && now.getDate() <= 7) txt = "Welcome, " + newYear + "!";
+    else return "";
+    return '<p class="xmas-card__count"><span aria-hidden="true">\uD83C\uDF81</span><span>' + txt + "</span></p>";
+  }
+
+  var footer = document.querySelector(".footer");
+  if (footer) {
+    var st = "", tr = "", i, sx = [40, 130, 215, 330, 420, 505, 590, 905, 990, 1080, 1170, 1260, 1345, 1410, 270, 1130], sy = [18, 40, 12, 30, 52, 16, 38, 34, 14, 46, 22, 40, 16, 50, 60, 64];
+    for (i = 0; i < sx.length; i++) st += '<circle class="star" style="--i:' + (i * 3 % 8) + '" cx="' + sx[i] + '" cy="' + sy[i] + '" r="' + (i % 3 ? 1.1 : 1.7) + '"/>';
+    function tree(x, y, k, lit) {
+      var o = '<g transform="translate(' + x + " " + y + ") scale(" + k + ')"><rect x="-3" y="-6" width="6" height="10" fill="#5A3B22"/>' +
+        '<path d="M0-62-22-30h9L-28-8h56L13-30h9z" fill="#17523D"/><path d="M0-62-11-46c4 2 7-1 11 1s7-2 11-1zM-17-30c5 3 9-1 14 1s9-2 16-1l-4-6h-22z" fill="#F4F8FC"/>';
+      if (lit) o += '<circle class="lit" style="--i:1" cx="-8" cy="-20" r="2.2" fill="#FF4D5E"/><circle class="lit" style="--i:3" cx="7" cy="-16" r="2.2" fill="#FFC93C"/><circle class="lit" style="--i:2" cx="-2" cy="-38" r="2" fill="#4DA8FF"/><circle class="lit" style="--i:4" cx="14" cy="-12" r="2" fill="#2FCB78"/><path d="M0-70l2 5h5l-4 3 2 5-5-3-5 3 2-5-4-3h5z" fill="#FFC93C"/>';
+      return o + "</g>";
+    }
+    [[70, 112, .8], [150, 118, 1.1, 1], [250, 110, .7], [420, 116, .9], [560, 112, .75, 1], [880, 114, .8], [1010, 118, 1.15, 1], [1120, 110, .7], [1270, 116, .95], [1380, 112, .8, 1]].forEach(function (a) { tr += tree(a[0], a[1], a[2], a[3]); });
+    var scene = el("div", "xmas-scene",
+      '<svg viewBox="0 0 1440 140" preserveAspectRatio="xMidYMax slice" aria-hidden="true">' + st +
+      '<circle cx="1210" cy="34" r="17" fill="#FBE7A6" opacity=".95"/><circle cx="1203" cy="30" r="15" fill="#10263A" opacity=".55"/>' +
+      '<path d="M0 104c180-30 330-26 520-6s330 16 500-4 290-18 420 2v44H0z" fill="#C4D6E6"/>' + tr +
+      '<path d="M0 122c200-22 380-16 600-6s420 6 840-8v32H0z" fill="#F4F8FC"/>' +
+      '<g transform="translate(722 118)"><circle cy="-12" r="15" fill="#fff" stroke="#C4D6E6"/><circle cy="-34" r="10.5" fill="#fff" stroke="#C4D6E6"/><path d="M-9-41h18v-13H-9z" fill="#1B1410"/><rect x="-13" y="-43" width="26" height="3.4" rx="1.5" fill="#1B1410"/><rect x="-9" y="-46" width="18" height="3" fill="#D62839"/>' +
+      '<circle cx="-3.5" cy="-36" r="1.3" fill="#1B1410"/><circle cx="3.5" cy="-36" r="1.3" fill="#1B1410"/><path d="M0-33l10 2-10 2z" fill="#FF8A3C"/><path d="M-10-26q10 6 20 0" fill="none" stroke="#D62839" stroke-width="4" stroke-linecap="round"/><path d="M7-24l5 12" stroke="#D62839" stroke-width="4" stroke-linecap="round"/>' +
+      '<path d="M-14-18l-16-10m6 4-1-6M14-18l16-10m-6 4 1-6" stroke="#5A3B22" stroke-width="2" stroke-linecap="round" fill="none"/><circle cy="-16" r="1.4" fill="#1B1410"/><circle cy="-9" r="1.4" fill="#1B1410"/></g>' +
+      '<g transform="translate(790 120)"><rect x="-9" y="-16" width="18" height="16" fill="#D62839"/><rect x="-2" y="-16" width="4" height="16" fill="#FFC93C"/><rect x="12" y="-11" width="13" height="11" fill="#2FA35B"/><rect x="17" y="-11" width="3" height="11" fill="#fff"/></g></svg>' +
+      '<p class="xmas-scene__text">Merry Christmas &amp; Happy New Year ' + newYear + "</p>");
+    scene.setAttribute("aria-hidden", "true");
+    footer.parentNode.insertBefore(scene, footer);
+    if ("IntersectionObserver" in window) {
+      var lastShow = -1e9;
+      new IntersectionObserver(function (en) { if (en[0].isIntersecting && performance.now() - lastShow > 20000) { lastShow = performance.now(); fireworks(); } }, { threshold: 0.6 }).observe(scene);
+    }
+  }
 
   /* ---------- Greeting card ---------- */
   var card = el("aside", "xmas-card",
     '<div class="xmas-card__art"><span class="xmas-card__fallback" aria-hidden="true">🎄</span></div>' +
     '<div class="xmas-card__text"><p class="xmas-card__kicker">' + (advance ? "Advance season&rsquo;s greetings" : "Season&rsquo;s greetings") + '</p>' +
     '<p class="xmas-card__title">Merry Christmas</p><p class="xmas-card__sub">&amp; Happy New Year <b>' + newYear + '</b></p>' +
-    '<p class="xmas-card__from">' + (advance ? "Warm wishes in advance" : "Warm wishes") + ' &mdash; Sutanu</p></div>' +
+    '<p class="xmas-card__from">' + (advance ? "Warm wishes in advance" : "Warm wishes") + ' &mdash; Sutanu</p>' + countdown() + '</div>' +
     '<button type="button" class="xmas-card__close" aria-label="Close greeting"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M5 5l14 14M19 5 5 19"/></svg></button>' +
+    (MUSIC ? '<button type="button" class="xmas-card__music" aria-label="Christmas music"><span aria-hidden="true">\u266A</span></button>' : "") +
     '<button type="button" class="xmas-card__snow"></button>');
   card.setAttribute("aria-label", "Season's greetings");
   var fab = el("button", "xmas-fab", '<span aria-hidden="true">🎄</span>'); fab.type = "button"; fab.setAttribute("aria-label", "Show Christmas greeting");
@@ -242,9 +343,83 @@
   });
   labelSnow();
 
+  /* ---------- Music: soft instrumental music box (Jingle Bells + We Wish You a Merry Christmas, both public domain) ---------- */
+  var musicOn = MUSIC && store("sutanu-xmas-music") !== "off", musicBtn = card.querySelector(".xmas-card__music");
+  var actx = null, master = null, bus = null, song = null, songLen = 0, loopStart = 0, nextIdx = 0, begun = false, audioEl = null, BEAT = 0.46;
+  var HZ = { C3: 130.81, D3: 146.83, E3: 164.81, F3: 174.61, G3: 196, A3: 220, B3: 246.94, C4: 261.63, D4: 293.66, E4: 329.63, G4: 392, A4: 440, B4: 493.88, C5: 523.25, D5: 587.33, E5: 659.25, F5: 698.46, G5: 783.99 };
+  var FIFTH = { C3: "G3", F3: "C4", D3: "A3", G3: "D4", E3: "B3", A3: "E4" };
+  function buildSong() {
+    var ev = [], t = 0;
+    function part(melody, bars, barLen, pickup) {
+      var t0 = t, m = melody.split(" "), i;
+      for (i = 0; i < m.length; i += 2) { var d = parseFloat(m[i + 1]); ev.push({ t: t, f: HZ[m[i]], d: d, v: 1 }); t += d; }
+      for (i = 0; i < bars.length; i++) {
+        var bt = t0 + pickup + i * barLen;
+        ev.push({ t: bt, f: HZ[bars[i]], d: barLen, v: 0.5 }); ev.push({ t: bt + barLen / 2, f: HZ[FIFTH[bars[i]]], d: barLen / 2, v: 0.32 });
+      }
+    }
+    part("E5 1 E5 1 E5 2 E5 1 E5 1 E5 2 E5 1 G5 1 C5 1.5 D5 .5 E5 4 F5 1 F5 1 F5 1.5 F5 .5 F5 1 E5 1 E5 1 E5 .5 E5 .5 E5 1 D5 1 D5 1 E5 1 D5 2 G5 2 " +
+         "E5 1 E5 1 E5 2 E5 1 E5 1 E5 2 E5 1 G5 1 C5 1.5 D5 .5 E5 4 F5 1 F5 1 F5 1.5 F5 .5 F5 1 E5 1 E5 1 E5 .5 E5 .5 G5 1 G5 1 F5 1 D5 1 C5 4",
+         ["C3", "C3", "C3", "C3", "F3", "C3", "D3", "G3", "C3", "C3", "C3", "C3", "F3", "C3", "G3", "C3"], 4, 0);
+    t += 2;
+    for (var r = 0; r < 2; r++) {
+      part("G4 1 C5 1 C5 .5 D5 .5 C5 .5 B4 .5 A4 1 A4 1 A4 1 D5 1 D5 .5 E5 .5 D5 .5 C5 .5 B4 1 G4 1 G4 1 E5 1 E5 .5 F5 .5 E5 .5 D5 .5 C5 1 A4 1 G4 .5 G4 .5 A4 1 D5 1 B4 1 C5 2",
+           ["C3", "F3", "D3", "G3", "E3", "A3", "F3", "C3"], 3, 1);
+    }
+    t += 4;
+    ev.sort(function (a, b) { return a.t - b.t; }); song = ev; songLen = t;
+  }
+  function note(f, when, dur, vol) {
+    var g = actx.createGain(), o = actx.createOscillator(), o2 = actx.createOscillator(), g2 = actx.createGain(), end = when + Math.max(1.2, dur * BEAT * 1.7);
+    o.type = "sine"; o.frequency.value = f; o2.type = "sine"; o2.frequency.value = f * 3; g2.gain.value = 0.1;
+    g.gain.setValueAtTime(0.0001, when); g.gain.linearRampToValueAtTime(vol, when + 0.008); g.gain.exponentialRampToValueAtTime(0.0008, end);
+    o.connect(g); o2.connect(g2); g2.connect(g); g.connect(bus);
+    o.start(when); o2.start(when); o.stop(end + 0.05); o2.stop(when + 0.5);
+  }
+  function tickMusic() {
+    if (!actx || actx.state !== "running" || !musicOn) return;
+    if (!begun) { begun = true; loopStart = actx.currentTime + 0.4; master.gain.setValueAtTime(0.0001, actx.currentTime); master.gain.linearRampToValueAtTime(MUSIC_VOLUME, actx.currentTime + 3); }
+    while (loopStart + song[nextIdx].t * BEAT < actx.currentTime + 0.9) {
+      var e = song[nextIdx]; note(e.f, Math.max(actx.currentTime, loopStart + e.t * BEAT), e.d, e.v);
+      if (++nextIdx >= song.length) { nextIdx = 0; loopStart += songLen * BEAT; }
+    }
+  }
+  function wake() {                                    /* browsers only allow sound after the visitor's first click / tap / key press */
+    if (!musicOn) return;
+    if (audioEl) { if (audioEl.paused) audioEl.play().catch(function () {}); }
+    else if (actx && actx.state === "suspended" && !document.hidden) actx.resume().catch(function () {});
+  }
+  function labelMusic() { if (musicBtn) { musicBtn.classList.toggle("is-off", !musicOn); musicBtn.setAttribute("aria-pressed", String(musicOn)); musicBtn.title = musicOn ? "Music: on" : "Music: off"; } }
+  function startMusic() {
+    if (!MUSIC || !musicOn || actx || audioEl) return;
+    if (MUSIC_FILE) { audioEl = new Audio(MUSIC_FILE); audioEl.loop = true; audioEl.volume = MUSIC_VOLUME; }
+    else {
+      var AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+      actx = new AC(); master = actx.createGain(); master.gain.value = 0.0001; master.connect(actx.destination);
+      bus = actx.createGain(); bus.gain.value = 0.5; bus.connect(master);
+      var dl = actx.createDelay(1), fb = actx.createGain(), wet = actx.createGain(); dl.delayTime.value = 0.29; fb.gain.value = 0.28; wet.gain.value = 0.22;   /* soft echo */
+      bus.connect(dl); dl.connect(fb); fb.connect(dl); dl.connect(wet); wet.connect(master);
+      buildSong(); setInterval(tickMusic, 200);
+    }
+    wake();
+    ["pointerdown", "keydown", "touchstart"].forEach(function (n) { window.addEventListener(n, wake, { passive: true }); });
+  }
+  function setMusic(on) {
+    musicOn = on; store("sutanu-xmas-music", on ? "on" : "off"); labelMusic();
+    if (on) { if (!actx && !audioEl) startMusic(); else wake(); if (actx && begun) master.gain.setTargetAtTime(MUSIC_VOLUME, actx.currentTime, 0.4); }
+    else if (audioEl) audioEl.pause();
+    else if (actx) { master.gain.setTargetAtTime(0.0001, actx.currentTime, 0.15); setTimeout(function () { if (!musicOn && actx.state === "running") actx.suspend(); }, 700); }
+  }
+  if (musicBtn) musicBtn.addEventListener("click", function (e) { e.stopPropagation(); setMusic(!musicOn); });
+  document.addEventListener("visibilitychange", function () {       /* no music from a background tab */
+    if (document.hidden) { if (audioEl) audioEl.pause(); else if (actx && actx.state === "running") actx.suspend(); }
+    else wake();
+  });
+  labelMusic();
+
   /* ---------- Start once the page loader has gone ---------- */
   function go() {
-    if (ready) return; ready = true; html.classList.add("xmas-ready"); start();
+    if (ready) return; ready = true; html.classList.add("xmas-ready"); start(); startMusic();
     var seen = false; try { seen = sessionStorage.getItem("sutanu-xmas-card") === "seen"; } catch (e) {}
     setTimeout(function () { if (seen) fab.classList.add("is-shown"); else openCard(true); }, 1800);
   }

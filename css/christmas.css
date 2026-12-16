@@ -75,3 +75,34 @@ html.xmas-ready .xmas-hat--hero { animation: xmas-hat-drop 1s 1.5s var(--ease) f
   html.xmas-ready .xmas-hat--hero { animation: none; opacity: 1; }
 }
 @media print { .xmas-sky, .xmas-lights, .xmas-hat, .xmas-card, .xmas-fab { display: none !important; } }
+
+/* ===== Extras: snow caps, countdown, footer winter scene ===== */
+/* Snow resting on the nav bar and the floating hero cards */
+.xmas-cap { position: absolute; left: 14px; right: 14px; top: -8px; height: 15px; pointer-events: none; filter: drop-shadow(0 1px 1px rgba(60, 90, 130, .35)); opacity: 0; transition: opacity 1.4s 1.2s; }
+.xmas-cap svg { display: block; width: 100%; height: 100%; overflow: visible; }
+html.xmas-ready .xmas-cap { opacity: 1; }
+html.xmas-off .xmas-cap { opacity: 0; transition-delay: 0s; }
+.nav__bar > .xmas-cap { left: 52px; right: 30px; top: -7px; height: 13px; }
+html.xmas .nav__bar { position: relative; }
+@media (max-width: 760px) { html.xmas .hero__visual .stat-card { position: relative; } }
+@media (max-width: 980px) { .nav__bar > .xmas-cap { display: none; } }
+
+/* Countdown line in the greeting card */
+.xmas-card__count { display: inline-flex; align-items: center; gap: 6px; margin-top: 5px; padding: 2px 8px; border-radius: 999px; font-family: var(--f-mono); font-size: .62rem; letter-spacing: .04em; color: #FFE39A; background: rgba(255, 201, 60, .12); border: 1px solid rgba(255, 201, 60, .3); }
+.xmas-card__count b { font-weight: 500; color: #fff; }
+
+/* Winter scene just above the footer */
+.xmas-scene { position: relative; height: clamp(110px, 13vw, 170px); overflow: hidden; background: linear-gradient(180deg, #0A1420 0%, #10263A 55%, #1B3D55 100%); }
+.xmas-scene svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.xmas-scene .star { fill: #fff; animation: xmas-twinkle 3s ease-in-out infinite; animation-delay: calc(var(--i) * -0.41s); }
+.xmas-scene .lit { animation: xmas-twinkle 2.2s ease-in-out infinite; animation-delay: calc(var(--i) * -0.5s); }
+.xmas-scene__text { position: absolute; left: 0; right: 0; top: 12%; text-align: center; font-family: "Great Vibes", "Segoe Script", cursive; font-size: clamp(1.3rem, 3.2vw, 2.3rem); line-height: 1.1; color: #FBE7A6; text-shadow: 0 0 18px rgba(255, 201, 60, .45); padding-inline: 12px; }
+html.xmas-off .xmas-scene { display: none; }
+@media (prefers-reduced-motion: reduce) { .xmas-scene .star, .xmas-scene .lit { animation: none; } }
+@media print { .xmas-cap, .xmas-scene { display: none !important; } }
+
+/* Music on/off button in the greeting card */
+.xmas-card__music { position: absolute; top: 40px; right: 8px; z-index: 1; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-size: 14px; line-height: 1; color: #FFE39A; background: rgba(255, 201, 60, .16); border: 1px solid rgba(255, 201, 60, .4); transition: background .25s, color .25s, opacity .25s; }
+.xmas-card__music:hover { background: rgba(255, 201, 60, .3); }
+.xmas-card__music.is-off { color: #B9C7C0; background: rgba(255, 255, 255, .08); border-color: rgba(255, 255, 255, .16); }
+.xmas-card__music.is-off::after { content: ""; position: absolute; left: 4px; right: 4px; top: 50%; height: 1.5px; background: currentColor; transform: rotate(-45deg); }
