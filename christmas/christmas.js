@@ -2,30 +2,31 @@
    - canvas snowfall + Santa's sleigh flying across every so often
    - string lights along the top, Santa hats on the logo and the hero name
    - "Merry Christmas & Happy New Year" greeting card (uses a LottieFiles Christmas tree animation)
-   To remove it, delete the christmas.css <link> and this <script> from index.html. */
+   TO REMOVE EVERYTHING: delete the whole "christmas" folder and the block between <!-- XMAS START --> and <!-- XMAS END --> (two places) in index.html. */
 (function () {
   "use strict";
 
   /* ---------- Settings ---------- */
   var MUSIC = true;                             /* <<< background music: true = yes, false = no */
-  var MUSIC_VOLUME = 0.10;                      /* 0 to 1. Keep it low (0.05 very soft, 0.2 clearly audible) */
+  var MUSIC_VOLUME = 0.16;                      /* 0 to 1. Keep it low (0.05 very soft, 0.2 clearly audible) */
   var MUSIC_FILE = "";                          /* optional: path to your own instrumental mp3, e.g. "./assets/xmas.mp3". Empty = built-in music-box tune */
-  var SEASON = { from: [12, 1], to: [1, 7] };   /* shown from 1 Dec to 7 Jan ([month, day]) */
+  var ACTIVE_FROM = new Date(2026, 11, 1);      /* 1 Dec 2026 (months count from 0: 11 = December) */
+  var ACTIVE_UNTIL = new Date(2027, 0, 2);      /* switches itself off at 12:00 midnight after 1 Jan 2027 (i.e. 2 Jan 2027, 00:00) and never comes back */
   var SANTA_FIRST_MS = 2600;                    /* first flight after the page has loaded */
   var SANTA_GAP_MS = [16000, 26000];            /* pause between flights (min, max) */
   var SANTA_FLIGHT_MS = 13000;                  /* time to cross the screen */
   var CARD_AUTOCLOSE_MS = 14000;                /* greeting card folds away into the small button */
   var LOTTIE_PLAYER = "https://unpkg.com/@lottiefiles/dotlottie-wc@0.12.3/dist/dotlottie-wc.js";
-  var LOTTIE_LOCAL = "./assets/lottie/christmas-tree.lottie"; /* "Christmas Tree" by JAStudio, lottiefiles.com/free-animation/christmas-tree-KqKDiHYvKJ */
+  var LOTTIE_LOCAL = "./christmas/christmas-tree.lottie"; /* "Christmas Tree" by JAStudio, lottiefiles.com/free-animation/christmas-tree-KqKDiHYvKJ */
   var LOTTIE_REMOTE = "https://assets-v2.lottiefiles.com/a/5f4c4f92-1167-11ee-bb74-6ba7b30a5a69/v6m0RqwoS1.lottie";
 
   var html = document.documentElement, now = new Date();
   function inSeason() {
     var q = /[?&]xmas=([01])/.exec(location.search); if (q) return q[1] === "1";   /* ?xmas=1 forces it on, ?xmas=0 off */
-    var v = (now.getMonth() + 1) * 100 + now.getDate(), a = SEASON.from[0] * 100 + SEASON.from[1], b = SEASON.to[0] * 100 + SEASON.to[1];
-    return a <= b ? (v >= a && v <= b) : (v >= a || v <= b);
+    return now >= ACTIVE_FROM && now < ACTIVE_UNTIL;
   }
   if (!inSeason()) return;
+  var msLeft = ACTIVE_UNTIL - now; if (msLeft > 0 && msLeft < 2147483647 && !/[?&]xmas=1/.test(location.search)) setTimeout(function () { location.reload(); }, msLeft + 1000);   /* a tab left open past the end date cleans itself up */
 
   var reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   var newYear = now.getMonth() >= 6 ? now.getFullYear() + 1 : now.getFullYear();
@@ -71,27 +72,36 @@
   var ctx = cv.getContext("2d"), W = 0, H = 0, DPR = 1, flakes = [], sparks = [], gifts = [], rockets = [], santa = null, nextSanta = Infinity, dir = 1, raf = 0, last = 0, ready = false;
 
   function makeFlake(top) {
-    var z = Math.random();                                   /* depth: 0 far, 1 near */
-    return { x: Math.random() * W, y: top ? -10 : Math.random() * H, z: z, r: 0.9 + z * 2.6, vy: 22 + z * 58, ph: Math.random() * 6.28, sw: 0.5 + Math.random() * 1.1, a: 0.45 + z * 0.5 };
+    var z = Math.random(), big = Math.random() < 0.07;       /* depth: 0 far, 1 near; a few large out-of-focus flakes close to the "camera" */
+    var r = big ? 7 + Math.random() * 4.5 : 1.5 + Math.pow(z, 1.5) * 4.3;
+    return { x: Math.random() * W, y: top ? -14 - Math.random() * 30 : Math.random() * H, z: z, r: r, vy: big ? 70 + Math.random() * 30 : 24 + z * 56, ph: Math.random() * 6.28, sw: 0.5 + Math.random() * 1.1, a: big ? 0.34 : 0.62 + z * 0.38 };
+  }
+  var flakeImg = null, flakeTheme = "";
+  function flakeSprite(dark) {                               /* soft round flake: bright core, feathered edge (a cool halo on the light theme so white snow still shows) */
+    var c = document.createElement("canvas"), g = c.getContext("2d"), gr; c.width = c.height = 64;
+    gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    if (dark) { gr.addColorStop(0, "rgba(255,255,255,1)"); gr.addColorStop(0.38, "rgba(255,255,255,.92)"); gr.addColorStop(0.7, "rgba(226,238,255,.32)"); gr.addColorStop(1, "rgba(226,238,255,0)"); }
+    else { gr.addColorStop(0, "rgba(255,255,255,1)"); gr.addColorStop(0.3, "rgba(246,250,255,1)"); gr.addColorStop(0.52, "rgba(132,164,205,.9)"); gr.addColorStop(0.78, "rgba(120,152,196,.3)"); gr.addColorStop(1, "rgba(120,152,196,0)"); }
+    g.fillStyle = gr; g.fillRect(0, 0, 64, 64); return c;
   }
   function resize() {
     DPR = Math.min(window.devicePixelRatio || 1, 2); W = window.innerWidth; H = window.innerHeight;
     cv.width = W * DPR; cv.height = H * DPR; ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-    var want = Math.round(Math.min(190, Math.max(45, W * H / 8500)));
+    var want = Math.round(Math.min(114, Math.max(27, W * H / 14200)));   /* 40% fewer than before */
     while (flakes.length < want) flakes.push(makeFlake(false));
     flakes.length = want;
   }
 
   function drawSnow(dt, t) {
     var dark = html.dataset.theme === "dark", wind = Math.sin(t * 0.00023) * 16 + Math.sin(t * 0.00071) * 7;
-    ctx.fillStyle = dark ? "#FFFFFF" : "#8FAACB";            /* white is invisible on the light theme, so use a frosty blue there */
+    var th = dark ? "d" : "l"; if (th !== flakeTheme) { flakeTheme = th; flakeImg = flakeSprite(dark); }
     for (var i = 0; i < flakes.length; i++) {
       var f = flakes[i];
       f.y += f.vy * dt; f.ph += f.sw * dt; f.x += (Math.sin(f.ph) * (10 + f.z * 16) + wind * (0.4 + f.z)) * dt;
-      if (f.y > H + 8) { flakes[i] = f = makeFlake(true); }
-      if (f.x < -8) f.x = W + 8; else if (f.x > W + 8) f.x = -8;
-      ctx.globalAlpha = f.a * (dark ? 0.9 : 0.8);
-      ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, 6.2832); ctx.fill();
+      if (f.y > H + 16) { flakes[i] = f = makeFlake(true); }
+      if (f.x < -16) f.x = W + 16; else if (f.x > W + 16) f.x = -16;
+      var d = f.r * 3.1; ctx.globalAlpha = f.a;
+      ctx.drawImage(flakeImg, f.x - d / 2, f.y - d / 2, d, d);
     }
     ctx.globalAlpha = 1;
   }
@@ -186,13 +196,6 @@
       s.drops.shift();
       gifts.push({ x: s.x - s.dir * 36 * s.scale, y: s.y - 10 * s.scale, vx: s.dir * rand(30, 70), vy: -30, rot: rand(-0.5, 0.5), vr: rand(-1.6, 1.6), size: rand(13, 18) * (0.7 + s.scale * 0.3), c: GIFT_COLORS[Math.floor(Math.random() * GIFT_COLORS.length)], ph: Math.random() * 6.28 });
     }
-    var ha = p < 0.22 ? 0 : p < 0.3 ? (p - 0.22) / 0.08 : p < 0.5 ? 1 : p < 0.58 ? (0.58 - p) / 0.08 : 0;   /* "Ho Ho Ho!" */
-    if (ha > 0) {
-      ctx.save(); ctx.globalAlpha = ha; ctx.font = "800 " + Math.round(20 * s.scale + 4) + 'px "Bricolage Grotesque", "Segoe UI", sans-serif'; ctx.textAlign = "center";
-      ctx.lineWidth = 4; ctx.lineJoin = "round"; ctx.strokeStyle = "rgba(11,21,18,.85)"; ctx.fillStyle = "#FFC93C";
-      var hx = s.x + s.dir * 6 * s.scale, hy = s.y - 92 * s.scale - (1 - ha) * 6;
-      ctx.strokeText("Ho Ho Ho!", hx, hy); ctx.fillText("Ho Ho Ho!", hx, hy); ctx.restore();
-    }
   }
   var GIFT_COLORS = [["#2FA35B", "#FFC93C"], ["#D62839", "#FFFFFF"], ["#4DA8FF", "#FFFFFF"], ["#C77DFF", "#FFC93C"]];
   function drawGifts(dt) {
@@ -268,7 +271,7 @@
     if (m === 11 && toX > 0) txt = "<b>" + toX + "</b> " + (toX === 1 ? "day" : "days") + " to Christmas";
     else if (m === 11 && toX === 0) txt = "It&rsquo;s Christmas Day!";
     else if (m === 11) txt = "<b>" + toNY + "</b> " + (toNY === 1 ? "day" : "days") + " to " + newYear;
-    else if (m === 0 && now.getDate() <= 7) txt = "Welcome, " + newYear + "!";
+    else if (m === 0) txt = "Welcome, " + newYear + "!";
     else return "";
     return '<p class="xmas-card__count"><span aria-hidden="true">\uD83C\uDF81</span><span>' + txt + "</span></p>";
   }

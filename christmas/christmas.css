@@ -1,6 +1,6 @@
 /* ===== Christmas / New Year seasonal layer =====
    Everything here is scoped to html.xmas, which js/christmas.js adds only during the season.
-   Remove the <link> and <script> for christmas.* from index.html to take the whole layer off. */
+   To remove everything: delete the "christmas" folder and the two XMAS START/END blocks in index.html. */
 
 /* Snow + Santa canvas: above the page, below the nav, never blocks clicks */
 .xmas-sky { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 1700; pointer-events: none; opacity: 0; transition: opacity 1.2s ease; }
@@ -106,3 +106,22 @@ html.xmas-off .xmas-scene { display: none; }
 .xmas-card__music:hover { background: rgba(255, 201, 60, .3); }
 .xmas-card__music.is-off { color: #B9C7C0; background: rgba(255, 255, 255, .08); border-color: rgba(255, 255, 255, .16); }
 .xmas-card__music.is-off::after { content: ""; position: absolute; left: 4px; right: 4px; top: 50%; height: 1.5px; background: currentColor; transform: rotate(-45deg); }
+
+/* ===== Compact greeting card (same content, smaller) ===== */
+.xmas-card { width: min(312px, calc(100vw - 28px)); left: 14px; bottom: 14px; grid-template-columns: 58px 1fr; gap: 7px; padding: 9px 36px 9px 8px; border-radius: 15px; }
+.xmas-card__art { width: 58px; height: 58px; font-size: 34px; }
+.xmas-card__art dotlottie-wc { inset: -5px; }
+.xmas-card__kicker { font-size: .5rem; letter-spacing: .12em; margin-bottom: 0; }
+.xmas-card__title { font-size: 1.62rem; padding: 1px 4px 1px 0; }
+.xmas-card__sub { font-size: .84rem; }
+.xmas-card__from { font-size: .64rem; margin-top: 2px; }
+.xmas-card__count { font-size: .55rem; margin-top: 4px; padding: 1px 7px; gap: 5px; }
+.xmas-card__close { top: 6px; right: 6px; width: 23px; height: 23px; }
+.xmas-card__music { top: 33px; right: 6px; width: 23px; height: 23px; font-size: 12px; }
+.xmas-card__snow { right: 6px; bottom: 6px; font-size: .5rem; padding: 2px 6px; }
+.xmas-fab { width: 38px; height: 38px; font-size: 18px; }
+@media (max-width: 560px) {
+  .xmas-card { left: 8px; bottom: 8px; width: min(312px, calc(100vw - 16px)); grid-template-columns: 52px 1fr; }
+  .xmas-card__art { width: 52px; height: 52px; font-size: 30px; }
+  .xmas-card__title { font-size: 1.5rem; }
+}
